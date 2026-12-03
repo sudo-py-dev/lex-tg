@@ -1,10 +1,24 @@
+<div align="center">
+
+<img src="assets/lex-tg-icon.svg" width="112" height="112" alt="Lex-TG icon">
+
 # Lex-TG
 
-<img src="assets/lex_bot_banner.png" alt="Lex-TG banner" width="300">
+**Moderate Telegram groups and automate channel posts.**
 
-Lex-TG is a Telegram bot for moderating groups and automating channel posts. Admins can configure it from a private settings panel inside Telegram.
+Configure protections, schedules, and posting tools from a private admin panel in Telegram.
 
-[עברית](README.he.md) · [Quick start](#quick-start) · [Deployment](#deployment) · [Development](#development)
+[![Python 3.12+](https://img.shields.io/badge/Python-3.12%2B-3776AB?logo=python&logoColor=white)](#quick-start)
+[![Telegram](https://img.shields.io/badge/Telegram-Bot-229ED9?logo=telegram&logoColor=white)](#quick-start)
+[![Docker Compose](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)](#deployment)
+[![PostgreSQL and SQLite](https://img.shields.io/badge/Database-PostgreSQL%20%7C%20SQLite-4169E1?logo=postgresql&logoColor=white)](#quick-start)
+[![Checked with Ruff](https://img.shields.io/badge/Lint-Ruff-261230?logo=ruff&logoColor=white)](#development)
+
+[**Quick start**](#quick-start) · [Deployment](#deployment) · [Development](#development) · [עברית](README.he.md)
+
+</div>
+
+---
 
 ## What it does
 

@@ -1,10 +1,22 @@
-<img src="assets/lex_bot_banner.png" alt="הבאנר של Lex-TG" width="300">
+<div align="center">
 
-# 🌐 lex-tg: מנהל הקבוצות האולטימטיבי לטלגרם
+<img src="assets/lex-tg-icon.svg" width="112" height="112" alt="הסמל של Lex-TG">
 
-[English](README.md) | [עברית](README.he.md)
+# Lex-TG
 
-**lex-tg** היא מערכת מודולרית מתקדמת לניהול קבוצות בטלגרם, שנבנתה במיוחד כדי לספק ביצועים מהירים ואמינות ללא פשרות. המערכת מבוססת על פרוטוקול **MTProto** ומשלבת טכנולוגיות אסינכרוניות מודרניות, מה שמאפשר שליטה מלאה בניהול הקבוצה תוך הקפדה על מהירות תגובה, תמיכה מלאה בריבוי שפות ובטיחות טיפוסים (Type Safety) מחמירה.
+**בוט לניהול קבוצות וערוצים בטלגרם.**
+
+אפשר להגדיר הגנות, תזמונים ואוטומציות לפרסום דרך פאנל ניהול פרטי בטלגרם.
+
+[![Python 3.12+](https://img.shields.io/badge/Python-3.12%2B-3776AB?logo=python&logoColor=white)](#-צעדים-ראשונים)
+[![Telegram](https://img.shields.io/badge/Telegram-Bot-229ED9?logo=telegram&logoColor=white)](#-צעדים-ראשונים)
+[![Docker Compose](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)](README.md#deployment)
+[![PostgreSQL and SQLite](https://img.shields.io/badge/Database-PostgreSQL%20%7C%20SQLite-4169E1?logo=postgresql&logoColor=white)](#-צעדים-ראשונים)
+[![Checked with Ruff](https://img.shields.io/badge/Lint-Ruff-261230?logo=ruff&logoColor=white)](README.md#development)
+
+[English](README.md) · [צעדים ראשונים](#-צעדים-ראשונים)
+
+</div>
 
 ---
 
