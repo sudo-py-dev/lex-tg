@@ -3,6 +3,7 @@ import contextlib
 import json
 import uuid
 from datetime import datetime, timedelta
+from time import monotonic
 
 from loguru import logger
 from pyrogram import Client, StopPropagation, filters
@@ -85,7 +86,7 @@ async def captcha_join_handler(client: Client, message: Message) -> None:
                 ans, m_id = str(cidx), msg.id
                 await ctx.cache.set(
                     CacheKeys.captcha_poll(str(msg.poll.id)),
-                    json.dumps({"chat_id": message.chat.id, "user_id": m.id}),
+                    json.dumps({"chat_id": message.chat.id, "user_id": m.id, "msg_id": m_id}),
                     ttl=s.captchaTimeout,
                 )
             elif mode == "math":
@@ -146,18 +147,20 @@ async def captcha_join_handler(client: Client, message: Message) -> None:
                     "first_name": m.first_name,
                     "username": m.username,
                     "chat_title": message.chat.title,
-                    "timeout": s.captchaTimeout,
+                    "deadline": monotonic() + s.captchaTimeout,
                     "action": s.captchaAction or "ban",
                 }
                 if ans is not None:
                     d["answer"] = ans
                 if id_map:
                     d["id_map"] = id_map
-                await ctx.cache.set(
-                    CacheKeys.captcha(message.chat.id, m.id), json.dumps(d), ttl=s.captchaTimeout
-                )
+                raw = json.dumps(d)
+                # Keep the challenge available for the timeout task to claim at the deadline.
+                await ctx.cache.set(CacheKeys.captcha(message.chat.id, m.id), raw, persist=False)
                 asyncio.create_task(
-                    _enforce_captcha_timeout(client, message.chat.id, m.id, m_id, s.captchaTimeout)
+                    _enforce_captcha_timeout(
+                        client, message.chat.id, m.id, m_id, raw, s.captchaTimeout
+                    )
                 )
                 res_any = True
         except (BadRequest, RPCError, FloodWait, Forbidden):
@@ -168,11 +171,12 @@ async def captcha_join_handler(client: Client, message: Message) -> None:
         raise StopPropagation
 
 
-async def _enforce_captcha_timeout(client: Client, cid: int, uid: int, mid: int, tout: int) -> None:
+async def _enforce_captcha_timeout(
+    client: Client, cid: int, uid: int, mid: int, raw: str, tout: int
+) -> None:
     await asyncio.sleep(tout)
     ctx, k = get_context(), CacheKeys.captcha(cid, uid)
-    if await ctx.cache.exists(k):
-        await ctx.cache.delete(k)
+    if await ctx.cache.delete_if_value(k, raw):
         try:
             await client.ban_chat_member(cid, uid, until_date=datetime.now() + timedelta(hours=7))
             await client.delete_messages(cid, mid)
@@ -202,10 +206,11 @@ async def captcha_verify_handler(client: Client, callback: CallbackQuery) -> Non
     d = json.loads(raw)
     if d.get("mode") != "button":
         return await callback.answer(await at(cid, "captcha.wrong_mode"), show_alert=True)
-    await _handle_captcha_success(
-        client, cid, callback.from_user, d["msg_id"], d.get("chat_title", "")
-    )
-    await callback.answer(await at(cid, "captcha.success"))
+    if callback.message.id == d["msg_id"] and await _handle_captcha_success(
+        client, cid, callback.from_user, raw, d
+    ):
+        return await callback.answer(await at(cid, "captcha.success"))
+    await callback.answer(await at(cid, "captcha.expired"), show_alert=True)
 
 
 @bot.on_message(filters.group, group=-110)
@@ -217,13 +222,11 @@ async def captcha_message_handler(client: Client, message: Message) -> None:
     if not (raw := await ctx.cache.get(CacheKeys.captcha(message.chat.id, message.from_user.id))):
         return
     d = json.loads(raw)
-    if d.get("mode") != "math":
+    if d.get("mode") != "math" or monotonic() >= d.get("deadline", 0):
         return
     await message.delete()
     if message.text and message.text.strip().upper() == d.get("answer", "").upper():
-        await _handle_captcha_success(
-            client, message.chat.id, message.from_user, d["msg_id"], d.get("chat_title", "")
-        )
+        await _handle_captcha_success(client, message.chat.id, message.from_user, raw, d)
 
 
 @bot.on_callback_query(filters.regex(r"^captcha_img_choice:(\d+):(.*)"))
@@ -243,24 +246,24 @@ async def captcha_img_choice_handler(client: Client, callback: CallbackQuery) ->
         return await callback.answer(await at(cid, "captcha.expired"), show_alert=True)
     d = json.loads(raw)
 
-    if d.get("failed"):
-        return await callback.answer(await at(cid, "captcha.locked"), show_alert=True)
+    if (
+        d.get("mode") != "image"
+        or d["msg_id"] != callback.message.id
+        or monotonic() >= d.get("deadline", 0)
+    ):
+        return await callback.answer(await at(cid, "captcha.expired"), show_alert=True)
 
-    if d.get("id_map", {}).get(choice, "").upper() == d.get("answer", "").upper():
-        await _handle_captcha_success(
-            client, cid, callback.from_user, d["msg_id"], d.get("chat_title", "")
-        )
-        await callback.answer(await at(cid, "captcha.success"))
-    else:
-        # Mark as failed and apply configured action after 1 wrong attempt
-        d["failed"] = True
-        await ctx.cache.set(CacheKeys.captcha(cid, tuid), json.dumps(d), ttl=d.get("timeout", 120))
-
+    if d.get("id_map", {}).get(choice) == d["answer"]:
+        if await _handle_captcha_success(client, cid, callback.from_user, raw, d):
+            return await callback.answer(await at(cid, "captcha.success"))
+    elif await ctx.cache.delete_if_value(CacheKeys.captcha(cid, tuid), raw):
         action = d.get("action", "ban")
         await callback.answer(await at(cid, f"captcha.wrong_choice_{action}"), show_alert=True)
-
         with contextlib.suppress(Exception):
             await _apply_punishment(client, cid, tuid, action)
+            await client.delete_messages(cid, d["msg_id"])
+        return
+    await callback.answer(await at(cid, "captcha.expired"), show_alert=True)
 
 
 @bot.on_raw_update(group=-100)
@@ -280,25 +283,38 @@ async def captcha_poll_handler(
     if not (raw_u := await ctx.cache.get(CacheKeys.captcha(cid, uid))):
         return
     ud = json.loads(raw_u)
-    if (update.options[0][0] if update.options else -1) == int(ud["answer"]):
+    if (
+        ud.get("mode") == "poll"
+        and ud["msg_id"] == pi.get("msg_id")
+        and (update.options[0][0] if update.options else -1) == int(ud["answer"])
+    ):
         u = users.get(uid) or User(
             id=uid,
             first_name=ud.get("first_name", "User"),
             username=ud.get("username"),
             client=client,
         )
-        await _handle_captcha_success(client, cid, u, ud["msg_id"], ud.get("chat_title", ""))
-        await ctx.cache.delete(CacheKeys.captcha_poll(pid))
+        if await _handle_captcha_success(client, cid, u, raw_u, ud):
+            await ctx.cache.delete(CacheKeys.captcha_poll(pid))
 
 
-async def _handle_captcha_success(client: Client, cid: int, user, mid: int, title: str) -> None:
-    await get_context().cache.delete(CacheKeys.captcha(cid, user.id))
+async def _handle_captcha_success(
+    client: Client, cid: int, user, raw: str, challenge: dict
+) -> bool:
+    if monotonic() >= challenge.get("deadline", 0) or not await get_context().cache.delete_if_value(
+        CacheKeys.captcha(cid, user.id), raw
+    ):
+        return False
+
+    mid = challenge["msg_id"]
     try:
         await client.restrict_chat_member(cid, user.id, UNRESTRICTED_PERMISSIONS)
         await client.delete_messages(cid, mid)
         from src.plugins.welcome import send_welcome_goodbye
 
-        await send_welcome_goodbye(client, cid, title, user, is_welcome=True)
+        await send_welcome_goodbye(
+            client, cid, challenge.get("chat_title", ""), user, is_welcome=True
+        )
     except (BadRequest, Forbidden):
         pass
     except FloodWait as e:
@@ -308,6 +324,7 @@ async def _handle_captcha_success(client: Client, cid: int, user, mid: int, titl
             await client.delete_messages(cid, mid)
     except Exception as e:
         logger.exception(f"Captcha success err: {e}")
+    return True
 
 
 # --- Admin Panel Input Handlers ---

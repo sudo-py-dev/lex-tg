@@ -1,7 +1,17 @@
+from asyncio import Lock
+from weakref import WeakValueDictionary
+
 from sqlalchemy import func, select
 
 from src.core.context import AppContext
 from src.db.models import UserWarn
+
+_warning_locks: WeakValueDictionary[tuple[int, int], Lock] = WeakValueDictionary()
+
+
+def warning_lock(chat_id: int, user_id: int) -> Lock:
+    """Serialize warning-limit decisions for a member within the bot process."""
+    return _warning_locks.setdefault((chat_id, user_id), Lock())
 
 
 async def add_warn(

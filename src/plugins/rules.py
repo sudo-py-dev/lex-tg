@@ -1,4 +1,6 @@
 from pyrogram import Client, filters
+from pyrogram.enums import ChatMemberStatus
+from pyrogram.errors import RPCError
 from pyrogram.types import Message
 
 from src.core.bot import bot
@@ -87,9 +89,22 @@ async def private_rules_handler(client: Client, message: Message) -> None:
 @safe_handler
 async def start_rules_deeplink_handler(client: Client, message: Message) -> None:
     """Intercept deep-links from {rules} buttons and deliver rules in PM."""
-    ctx = get_context()
     chat_id = int(message.matches[0].group(1))
-    rules = await get_rules(ctx, chat_id)
+    if message.from_user is None:
+        return
+    try:
+        member = await client.get_chat_member(chat_id, message.from_user.id)
+    except RPCError:
+        member = None
+    if member is None or not (
+        member.status
+        in (ChatMemberStatus.OWNER, ChatMemberStatus.ADMINISTRATOR, ChatMemberStatus.MEMBER)
+        or (member.status == ChatMemberStatus.RESTRICTED and member.is_member)
+    ):
+        await message.reply(await at(message.from_user.id, "common.err_access_denied"))
+        return
+
+    rules = await get_rules(get_context(), chat_id)
     if not rules or not rules.content:
         await message.reply(await at(chat_id, "rules.not_set"))
         return

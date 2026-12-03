@@ -25,6 +25,7 @@ from src.utils.i18n import at
 from src.utils.input import finalize_input_capture, is_waiting_for_input
 from src.utils.media import encode_image_to_base64
 from src.utils.moderation import execute_moderation_action, resolve_sender
+from src.utils.permissions import Permission
 
 # Per-chat locks to prevent concurrent AI Guard scans from hitting rate limits
 ai_guard_locks = defaultdict(asyncio.Lock)
@@ -161,7 +162,10 @@ async def ai_image_guard_handler(client: Client, message: Message):
         logger.debug(f"AI Vision Fail: {e}")
 
 
-@bot.on_message(filters.private & is_waiting_for_input("groqKey"), group=-50)
+@bot.on_message(
+    filters.private & is_waiting_for_input("groqKey", permission=Permission.CAN_CHANGE_INFO),
+    group=-50,
+)
 @safe_handler
 async def ai_guard_settings_input_handler(client: Client, message: Message):
     st = message.input_state

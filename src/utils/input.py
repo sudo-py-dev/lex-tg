@@ -21,9 +21,12 @@ from pyrogram.types import (
 from src.utils.i18n import at
 from src.utils.local_cache import get_cache
 from src.utils.panel_session import bind_panel
+from src.utils.permissions import Permission
 
 
-def is_waiting_for_input(fields: str | list[str] | None = None):
+def is_waiting_for_input(
+    fields: str | list[str] | None = None, *, permission: Permission | None = None
+):
     """
     Custom filter to check if a user is currently in an active input flow.
     If match, attaches 'input_state' dictionary to the message object.
@@ -31,6 +34,7 @@ def is_waiting_for_input(fields: str | list[str] | None = None):
     Args:
         fields: Specific field name or list of field names to match.
                 If None, matches any active input state for the user.
+        permission: Required privilege, checked against current Telegram membership.
     """
 
     async def func(flt, client, message: Message) -> bool:
@@ -82,6 +86,14 @@ def is_waiting_for_input(fields: str | list[str] | None = None):
         if member.status not in (ChatMemberStatus.OWNER, ChatMemberStatus.ADMINISTRATOR):
             if await r.delete_if_value(f"panel_input:{user_id}", state_raw):
                 await message.reply(await at(user_id, "common.err_access_denied"))
+            return False
+        if (
+            permission is not None
+            and member.status != ChatMemberStatus.OWNER
+            and not getattr(member.privileges, permission.value, False)
+        ):
+            if await r.delete_if_value(f"panel_input:{user_id}", state_raw):
+                await message.reply(await at(user_id, "error.admin_no_permission"))
             return False
         if await r.get(f"panel_input:{user_id}") != state_raw:
             return False
