@@ -63,7 +63,15 @@ In Telegram, open the bot privately and send `/start`. Add it to your group or c
 
 ## Deployment
 
-**Docker Compose.** Set the Telegram and owner values in `.env`. Generate distinct passwords for `POSTGRES_PASSWORD` and `BOT_DB_PASSWORD`. Set `DATABASE_URL` to `postgresql+asyncpg://lex_bot:<url-encoded-bot-password>@db:5432/botdb`, adjusting the database name if you set `POSTGRES_DB`. Start the services and follow the bot logs.
+**One command (Docker).** Clone the repository, then run the script. On the first run it asks for your API ID, API hash, bot token, and owner ID, generates the database passwords, prepares the data folders, gets the image, and starts the bot. You need Docker with Compose v2.
+
+```sh
+./scripts/deploy.sh
+```
+
+To skip the prompts, export `API_ID`, `API_HASH`, `BOT_TOKEN`, and `OWNER_ID` first. Re-run the same command to update. If the published image is not available, the script builds it from source. Shortcuts: `make deploy`, `make update`, `make logs`, `make status`, `make down`.
+
+**Docker Compose by hand.** Set the Telegram and owner values in `.env`. Generate distinct passwords for `POSTGRES_PASSWORD` and `BOT_DB_PASSWORD`. Set `DATABASE_URL` to `postgresql+asyncpg://lex_bot:<url-encoded-bot-password>@db:5432/botdb`, adjusting the database name if you set `POSTGRES_DB`. Start the services and follow the bot logs.
 
 For an existing `pgdata` directory, PostgreSQL skips the initialization script. Keep the existing bootstrap username and database name in `.env`. Before switching the bot connection URL, use a PostgreSQL administrator session to rotate the bootstrap password, create the separate `lex_bot` login, grant it `USAGE, CREATE` on the bot schema, and transfer ownership of the app's existing tables and sequences to it. Preserve the data directory during the upgrade.
 
