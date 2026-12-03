@@ -1,3 +1,4 @@
+import asyncio
 import json
 
 from loguru import logger
@@ -14,6 +15,7 @@ from src.utils.chat_types import normalize_chat_type
 from src.utils.local_cache import get_cache
 
 _REGISTERED_CHATS = set()
+_REGISTRATION_LOCKS: dict[int, asyncio.Lock] = {}
 
 
 async def ensure_chat_identity(ctx, chat):
@@ -21,28 +23,36 @@ async def ensure_chat_identity(ctx, chat):
     if chat.id in _REGISTERED_CHATS:
         return
 
-    from src.db.repositories.chats import get_chat_settings, update_settings
+    # setdefault runs without an await, so two concurrent calls for one chat
+    # always share one lock; the re-check inside it makes the second return.
+    lock = _REGISTRATION_LOCKS.setdefault(chat.id, asyncio.Lock())
+    async with lock:
+        if chat.id in _REGISTERED_CHATS:
+            return
 
-    settings = await get_chat_settings(ctx, chat.id)
-    chat_type = normalize_chat_type(chat.type).name.lower()
+        from src.db.repositories.chats import get_chat_settings, update_settings
 
-    linked_id = getattr(chat, "linked_chat_id", None)
-    if (
-        settings.chatType != chat_type
-        or settings.title != chat.title
-        or settings.linkedChatId != linked_id
-        or not settings.isActive
-    ):
-        await update_settings(
-            ctx,
-            chat.id,
-            chatType=chat_type,
-            title=chat.title,
-            linkedChatId=linked_id,
-            isActive=True,
-        )
+        settings = await get_chat_settings(ctx, chat.id)
+        chat_type = normalize_chat_type(chat.type).name.lower()
 
-    _REGISTERED_CHATS.add(chat.id)
+        linked_id = getattr(chat, "linked_chat_id", None)
+        if (
+            settings.chatType != chat_type
+            or settings.title != chat.title
+            or settings.linkedChatId != linked_id
+            or not settings.isActive
+        ):
+            await update_settings(
+                ctx,
+                chat.id,
+                chatType=chat_type,
+                title=chat.title,
+                linkedChatId=linked_id,
+                isActive=True,
+            )
+
+        _REGISTERED_CHATS.add(chat.id)
+        _REGISTRATION_LOCKS.pop(chat.id, None)
 
 
 @bot.on_message(filters.group | filters.channel, group=-90)
