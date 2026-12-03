@@ -90,7 +90,7 @@ def admin_permission_required(permission: Permission) -> Callable[[Handler], Han
 
 
 def safe_handler(func: Handler) -> Handler:
-    """Catch all unhandled exceptions inside a handler — never crash the bot."""
+    """Catch unhandled handler exceptions to keep the bot running."""
 
     @functools.wraps(func)
     async def wrapper(*args: Any, **kwargs: Any) -> None:
@@ -232,7 +232,7 @@ def user_rate_limit(seconds: float = 60.0) -> Callable[[Handler], Handler]:
 
 
 def callback_admin_only(func: Callable[..., Awaitable[None]]) -> Callable[..., Awaitable[None]]:
-    """For callback query handlers — deny non-admins with an alert."""
+    """Show an alert when a non-admin invokes a protected callback."""
 
     @functools.wraps(func)
     async def wrapper(client: Client, callback: CallbackQuery, **kwargs: Any) -> None:

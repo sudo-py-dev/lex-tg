@@ -153,7 +153,7 @@ def render_pyrogram_html(text: str) -> str:
         elif kind in {"bullet_list_close", "ordered_list_close"}:
             list_numbers.pop()
         elif kind == "hr":
-            output.append("\n—\n")
+            output.append("\n· · ·\n")
         elif kind == "html_block":
             legacy.feed(token.content)
             output.extend(legacy.output)

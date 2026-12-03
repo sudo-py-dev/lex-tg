@@ -22,11 +22,11 @@ Configure protections, schedules, and posting tools from a private admin panel i
 
 ## What it does
 
-- **Moderation** — Manage bans, mutes, warnings, and bulk message cleanup.
-- **Group protection** — Configure anti-flood and anti-raid rules, CAPTCHA, filters, and blacklists.
-- **Group automation** — Set welcome messages, rules, reminders, and scheduled chat locks.
-- **Channel automation** — Add reactions, signatures, links, and watermarks to posts.
-- **AI tools** — Configure the optional AI assistant and content guard from the admin panel.
+- **Moderation** · Manage bans, mutes, warnings, and bulk message cleanup.
+- **Group protection** · Configure anti-flood and anti-raid rules, CAPTCHA, filters, and blacklists.
+- **Group automation** · Set welcome messages, rules, reminders, and scheduled chat locks.
+- **Channel automation** · Add reactions, signatures, links, and watermarks to posts.
+- **AI tools** · Configure the optional AI assistant and content guard from the admin panel.
 
 ## Quick start
 
