@@ -1,6 +1,8 @@
+import asyncio
 import contextlib
 import re
 from datetime import UTC, datetime, timedelta
+from weakref import WeakValueDictionary
 from zoneinfo import ZoneInfo
 
 from apscheduler.jobstores.base import JobLookupError
@@ -24,6 +26,7 @@ from .service import (
 
 
 class SchedulerManager:
+    _sync_locks: WeakValueDictionary[int, asyncio.Lock] = WeakValueDictionary()
     TIME_PATTERN = re.compile(r"^([01]?[0-9]|2[0-3]):([0-5][0-9])$")
 
     @classmethod
@@ -94,6 +97,11 @@ class SchedulerManager:
     @classmethod
     async def sync_group(cls, ctx: AppContext, chat_id: int) -> bool:
         """Reconcile a group's recurring jobs without clearing jobs before validation."""
+        async with cls._sync_locks.setdefault(chat_id, asyncio.Lock()):
+            return await cls._sync_group(ctx, chat_id)
+
+    @classmethod
+    async def _sync_group(cls, ctx: AppContext, chat_id: int) -> bool:
         tz, reminders, night_lock, shabbat_lock, cleaner = await SchedulerRepository.get_group_data(
             ctx, chat_id
         )

@@ -1,5 +1,6 @@
 from pyrogram import Client, filters
 from pyrogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup
+from sqlalchemy import update
 
 from src.core.bot import bot
 from src.db.models import ChatCleaner, ChatNightLock, ChatShabbatLock, Reminder
@@ -140,34 +141,35 @@ async def on_toggle_shabbatlock(_: Client, callback: CallbackQuery, ap_ctx: Admi
     chat_id = ap_ctx.chat_id
     ctx = ap_ctx.ctx
     async with ctx.db() as session:
-        lock = await session.get(ChatShabbatLock, chat_id)
-        if lock:
-            lock.isEnabled = not lock.isEnabled
-            session.add(lock)
-            await session.commit()
-            from src.plugins.scheduler.manager import SchedulerManager
+        enabled = await session.scalar(
+            update(ChatShabbatLock)
+            .where(ChatShabbatLock.chatId == chat_id)
+            .values(isEnabled=~ChatShabbatLock.isEnabled)
+            .returning(ChatShabbatLock.isEnabled)
+        )
+        await session.commit()
+    if enabled is not None:
+        from src.plugins.scheduler.manager import SchedulerManager
 
-            if not await SchedulerManager.sync_group(ctx, chat_id):
-                await callback.answer(
-                    await at(ap_ctx.at_id, "panel.schedule_refresh_failed"), show_alert=True
-                )
-                return
-            at_id = _panel_lang_id(ap_ctx.is_pm, callback.from_user.id, chat_id)
-            await callback.answer(_plain(await at(at_id, "panel.setting_updated")))
+        if not await SchedulerManager.sync_group(ctx, chat_id):
+            await callback.answer(
+                await at(ap_ctx.at_id, "panel.schedule_refresh_failed"), show_alert=True
+            )
+            return
+        at_id = _panel_lang_id(ap_ctx.is_pm, callback.from_user.id, chat_id)
+        await callback.answer(_plain(await at(at_id, "panel.setting_updated")))
 
-            kb = await chatshabbatlock_menu_kb(
-                ctx, chat_id, user_id=callback.from_user.id if ap_ctx.is_pm else None
-            )
-            settings = await get_chat_settings(ctx, chat_id)
-            status = await at(
-                at_id, "panel.status_enabled" if lock.isEnabled else "panel.status_disabled"
-            )
-            await safe_edit(
-                callback,
-                await at(at_id, "panel.shabbat_text", status=status, timezone=settings.timezone),
-                reply_markup=kb,
-            )
-            await callback.answer()
+        kb = await chatshabbatlock_menu_kb(
+            ctx, chat_id, user_id=callback.from_user.id if ap_ctx.is_pm else None
+        )
+        settings = await get_chat_settings(ctx, chat_id)
+        status = await at(at_id, "panel.status_enabled" if enabled else "panel.status_disabled")
+        await safe_edit(
+            callback,
+            await at(at_id, "panel.shabbat_text", status=status, timezone=settings.timezone),
+            reply_markup=kb,
+        )
+        await callback.answer()
 
 
 @bot.on_callback_query(filters.regex(r"^panel:cleaner$"))
@@ -302,30 +304,33 @@ async def on_toggle_nightlock(_: Client, callback: CallbackQuery, ap_ctx: AdminP
     chat_id = ap_ctx.chat_id
     ctx = ap_ctx.ctx
     async with ctx.db() as session:
-        lock = await session.get(ChatNightLock, chat_id)
-        if lock:
-            lock.isEnabled = not lock.isEnabled
-            session.add(lock)
-            await session.commit()
-            from src.plugins.scheduler.manager import SchedulerManager
+        enabled = await session.scalar(
+            update(ChatNightLock)
+            .where(ChatNightLock.chatId == chat_id)
+            .values(isEnabled=~ChatNightLock.isEnabled)
+            .returning(ChatNightLock.isEnabled)
+        )
+        await session.commit()
+    if enabled is not None:
+        from src.plugins.scheduler.manager import SchedulerManager
 
-            if not await SchedulerManager.sync_group(ctx, chat_id):
-                await callback.answer(
-                    await at(ap_ctx.at_id, "panel.schedule_refresh_failed"), show_alert=True
-                )
-                return
+        if not await SchedulerManager.sync_group(ctx, chat_id):
             await callback.answer(
-                _plain(
-                    await at(
-                        _panel_lang_id(ap_ctx.is_pm, callback.from_user.id, chat_id),
-                        "panel.setting_updated",
-                    )
+                await at(ap_ctx.at_id, "panel.schedule_refresh_failed"), show_alert=True
+            )
+            return
+        await callback.answer(
+            _plain(
+                await at(
+                    _panel_lang_id(ap_ctx.is_pm, callback.from_user.id, chat_id),
+                    "panel.setting_updated",
                 )
             )
-            kb = await chatnightlock_menu_kb(
-                ctx, chat_id, user_id=callback.from_user.id if ap_ctx.is_pm else None
-            )
-            await callback.message.edit_reply_markup(reply_markup=kb)
+        )
+        kb = await chatnightlock_menu_kb(
+            ctx, chat_id, user_id=callback.from_user.id if ap_ctx.is_pm else None
+        )
+        await callback.message.edit_reply_markup(reply_markup=kb)
 
 
 @bot.on_callback_query(filters.regex(r"^panel:toggle_cleaner:(\w+)$"))

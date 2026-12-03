@@ -60,14 +60,19 @@ class AsyncSnapshotCache:
             self._hits += 1
             return self._data[key]
 
-    async def set(self, key: str, value: Any, ttl: int | None = None) -> bool:
-        """Sets an item with LRU eviction and optional TTL."""
+    async def set(
+        self, key: str, value: Any, ttl: int | None = None, *, persist: bool = True
+    ) -> bool:
+        """Set an item with optional expiry and snapshot persistence."""
         async with self._lock:
             if key in self._data:
                 self._data.move_to_end(key)
 
             self._loads.pop(key, None)
-            self._volatile_keys.discard(key)
+            if persist:
+                self._volatile_keys.discard(key)
+            else:
+                self._volatile_keys.add(key)
             self._data[key] = value
             if ttl is not None:
                 self._expiries[key] = time.time() + ttl

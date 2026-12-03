@@ -15,6 +15,7 @@ from src.db.repositories.warns import (
     get_warns,
     reset_all_chat_warns,
     reset_warns,
+    warning_lock,
 )
 from src.plugins.logging import log_event
 from src.utils.decorators import admin_permission_required, resolve_target, safe_handler
@@ -49,75 +50,78 @@ async def warn_handler(client: Client, message: Message, target_user: User) -> N
 
     ctx, off = get_context(), 1 if message.reply_to_message else 2
     res = " ".join(message.command[off:]) if len(message.command) > off else None
-    count = await add_warn(ctx, message.chat.id, target_user.id, message.from_user.id, res)
-    s = await get_settings(ctx, message.chat.id)
+    async with warning_lock(message.chat.id, target_user.id):
+        count = await add_warn(ctx, message.chat.id, target_user.id, message.from_user.id, res)
+        s = await get_settings(ctx, message.chat.id)
 
-    if count >= s.warnLimit:
-        a = s.warnAction.lower()
-        try:
-            if a == "ban":
-                await client.ban_chat_member(message.chat.id, target_user.id)
-            elif a == "kick":
-                await client.ban_chat_member(
+        if count >= s.warnLimit:
+            a = s.warnAction.lower()
+            try:
+                if a == "ban":
+                    await client.ban_chat_member(message.chat.id, target_user.id)
+                elif a == "kick":
+                    await client.ban_chat_member(
+                        message.chat.id,
+                        target_user.id,
+                        until_date=datetime.now() + timedelta(minutes=1),
+                    )
+                elif a == "mute":
+                    await client.restrict_chat_member(
+                        message.chat.id, target_user.id, RESTRICTED_PERMISSIONS
+                    )
+                await reset_warns(ctx, message.chat.id, target_user.id)
+                await log_event(
+                    ctx,
+                    client,
                     message.chat.id,
-                    target_user.id,
-                    until_date=datetime.now() + timedelta(minutes=1),
+                    f"warn_limit_{a}",
+                    target_user,
+                    client.me,
+                    reason=await at(
+                        message.chat.id, "logging.warn_limit_reason", limit=s.warnLimit
+                    ),
+                    chat_title=message.chat.title,
                 )
-            elif a == "mute":
-                await client.restrict_chat_member(
-                    message.chat.id, target_user.id, RESTRICTED_PERMISSIONS
+                await message.reply(
+                    await at(
+                        message.chat.id,
+                        "warn.limit_reached",
+                        mention=target_user.mention,
+                        action=await at(message.chat.id, f"action.{a}"),
+                    )
                 )
-            await reset_warns(ctx, message.chat.id, target_user.id)
+            except (BadRequest, Forbidden, RPCError) as e:
+                if isinstance(e, FloodWait):
+                    await asyncio.sleep(e.value + 1)
+                logger.warning(f"Warn limit err: {e}")
+                await message.reply(
+                    await at(
+                        message.chat.id,
+                        "error.bot_not_admin"
+                        if isinstance(e, ChatAdminRequired)
+                        else "error.unauthorized_admin",
+                    )
+                )
+        else:
+            await message.reply(
+                await at(
+                    message.chat.id,
+                    "warn.added",
+                    mention=target_user.mention,
+                    count=count,
+                    limit=s.warnLimit,
+                )
+            )
             await log_event(
                 ctx,
                 client,
                 message.chat.id,
-                f"warn_limit_{a}",
+                "warn",
                 target_user,
-                client.me,
-                reason=await at(message.chat.id, "logging.warn_limit_reason", limit=s.warnLimit),
+                message.from_user,
+                reason=res,
                 chat_title=message.chat.title,
             )
-            await message.reply(
-                await at(
-                    message.chat.id,
-                    "warn.limit_reached",
-                    mention=target_user.mention,
-                    action=await at(message.chat.id, f"action.{a}"),
-                )
-            )
-        except (BadRequest, Forbidden, RPCError) as e:
-            if isinstance(e, FloodWait):
-                await asyncio.sleep(e.value + 1)
-            logger.warning(f"Warn limit err: {e}")
-            await message.reply(
-                await at(
-                    message.chat.id,
-                    "error.bot_not_admin"
-                    if isinstance(e, ChatAdminRequired)
-                    else "error.unauthorized_admin",
-                )
-            )
-    else:
-        await message.reply(
-            await at(
-                message.chat.id,
-                "warn.added",
-                mention=target_user.mention,
-                count=count,
-                limit=s.warnLimit,
-            )
-        )
-        await log_event(
-            ctx,
-            client,
-            message.chat.id,
-            "warn",
-            target_user,
-            message.from_user,
-            reason=res,
-            chat_title=message.chat.title,
-        )
 
 
 @bot.on_message(filters.command("unwarn") & filters.group)

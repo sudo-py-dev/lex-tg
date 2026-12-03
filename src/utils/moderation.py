@@ -80,21 +80,22 @@ async def execute_moderation_action(
 
         if action == ModerationAction.WARN:
             from src.db.repositories.chats import get_chat_settings as get_s
-            from src.db.repositories.warns import add_warn, reset_warns
+            from src.db.repositories.warns import add_warn, reset_warns, warning_lock
 
-            count = await add_warn(ctx, message.chat.id, user_id, client.me.id, reason=reason)
-            s = await get_s(ctx, message.chat.id)
+            async with warning_lock(message.chat.id, user_id):
+                count = await add_warn(ctx, message.chat.id, user_id, client.me.id, reason=reason)
+                s = await get_s(ctx, message.chat.id)
 
-            if count >= s.warnLimit:
-                apply_punishment = s.warnAction.lower()
-                await reset_warns(ctx, message.chat.id, user_id)
-                notify_action = await at(
-                    message.chat.id,
-                    "action.limit_reached_fmt",
-                    action=await at(message.chat.id, f"action.{apply_punishment}"),
-                )
-            else:
-                notify_action = f"{notify_action} ({count}/{s.warnLimit})"
+                if count >= s.warnLimit:
+                    apply_punishment = s.warnAction.lower()
+                    await reset_warns(ctx, message.chat.id, user_id)
+                    notify_action = await at(
+                        message.chat.id,
+                        "action.limit_reached_fmt",
+                        action=await at(message.chat.id, f"action.{apply_punishment}"),
+                    )
+                else:
+                    notify_action = f"{notify_action} ({count}/{s.warnLimit})"
         else:
             apply_punishment = action
 
