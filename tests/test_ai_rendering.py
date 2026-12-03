@@ -37,6 +37,7 @@ class ParsedHTML(HTMLParser):
             '<a href="https://example.com/?a=1&amp;b=2">Docs</a>',
         ),
         ("# Title", "<b>Title</b>"),
+        ("---", "· · ·"),
     ],
 )
 def test_markdown_and_legacy_html_render_safely(source, expected):

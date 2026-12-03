@@ -1,4 +1,4 @@
-"""Centralised string constants — no magic strings in handlers."""
+"""Shared string constants for Telegram handlers."""
 
 
 class CacheKeys:
