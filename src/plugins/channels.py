@@ -117,12 +117,15 @@ class ChannelsPlugin(Plugin):
             self._worker_task.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await self._worker_task
-        album_jobs = list(self._album_jobs.values())
-        for task in album_jobs:
+        pending = dict(self._album_jobs)
+        for task in pending.values():
             task.cancel()
         # Let cancelled jobs finish any in-flight render and temp-file cleanup.
-        await asyncio.gather(*album_jobs, return_exceptions=True)
-        self._album_jobs.clear()
+        await asyncio.gather(*pending.values(), return_exceptions=True)
+        # Remove only the drained jobs; one registered during the gather must
+        # stay tracked instead of being silently dropped by a full clear().
+        for job_id in pending:
+            self._album_jobs.pop(job_id, None)
 
     async def _worker(self, client: Client) -> None:
         """
