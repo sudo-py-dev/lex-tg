@@ -20,6 +20,7 @@ from src.utils.permissions import Permission, can_manage_blacklist, check_user_p
 # Inputs whose matching commands require a specific admin right.
 # blacklistInput is checked separately with can_manage_blacklist above the routing.
 FIELD_PERMISSIONS = {
+    "groqKey": Permission.CAN_CHANGE_INFO,
     "langblockInput": Permission.CAN_BAN,
     "stickerInput": Permission.CAN_RESTRICT,
 }

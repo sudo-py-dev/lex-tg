@@ -411,3 +411,53 @@ async def test_purge_checks_fresh_rights_and_preserves_back(
     else:
         client.delete_messages.assert_not_awaited()
         callback.answer.assert_awaited_once_with(result, show_alert=True)
+
+
+@pytest.mark.parametrize("can_change_info", [False, True])
+async def test_groq_key_submission_uses_live_admin_privilege(mocker, can_change_info):
+    from pyrogram.enums import ChatMemberStatus
+
+    cache = AsyncSnapshotCache()
+    mocker.patch.object(panel_input, "get_cache", return_value=cache)
+    mocker.patch.object(panel_input, "at", return_value="Permission denied")
+    await panel_input.capture_next_input(123, -42, "groqKey", prompt_msg_id=10)
+    member = SimpleNamespace(
+        status=ChatMemberStatus.ADMINISTRATOR,
+        privileges=SimpleNamespace(can_change_info=can_change_info),
+    )
+    client = SimpleNamespace(get_chat_member=AsyncMock(return_value=member))
+    message = SimpleNamespace(from_user=SimpleNamespace(id=123), reply=AsyncMock())
+    capture_filter = panel_input.is_waiting_for_input(
+        "groqKey", permission=panel_input.Permission.CAN_CHANGE_INFO
+    )
+
+    assert await capture_filter(client, message) is can_change_info
+    assert await cache.exists("panel_input:123") is can_change_info
+    if can_change_info:
+        assert message.input_state["chat_id"] == -42
+        message.reply.assert_not_awaited()
+    else:
+        message.reply.assert_awaited_once_with("Permission denied")
+
+
+async def test_generic_groq_key_prompt_requires_change_info(mocker):
+    from inspect import unwrap
+
+    from src.plugins.admin_panel.handlers.callbacks import inputs
+
+    check_permission = mocker.patch.object(inputs, "check_user_permission", return_value=False)
+    mocker.patch.object(inputs, "at", return_value="Permission denied")
+    capture = mocker.patch.object(inputs, "capture_next_input")
+    callback = SimpleNamespace(
+        from_user=SimpleNamespace(id=123),
+        matches=[SimpleNamespace(group=lambda index: "groqKey" if index == 1 else None)],
+        answer=AsyncMock(),
+    )
+    client = object()
+    context = SimpleNamespace(chat_id=-42, ctx=object(), at_id=123)
+
+    await unwrap(inputs.on_panel_input)(client, callback, context)
+
+    check_permission.assert_awaited_once_with(client, -42, 123, inputs.Permission.CAN_CHANGE_INFO)
+    capture.assert_not_awaited()
+    callback.answer.assert_awaited_once_with("Permission denied", show_alert=True)
